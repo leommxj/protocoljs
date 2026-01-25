@@ -89,32 +89,22 @@
         ProtocolJS.bits_per_line=32 ;
         ProtocolJS.do_print_top_tens=true;
         ProtocolJS.do_print_top_units=true;
+        ProtocolJS.do_print_top_hundreds=false;
+        ProtocolJS.min_label_bits=2;
         ProtocolJS.field_list=[];
         ProtocolJS.fromCStruct = function(code, platform) {
             if(this.ctype_len[platform] == null){
                 return null;
             }
-            var fields;
-            try{
-                var fields = peg.parse(code);
-            }catch{
-                return null;
-            }
-            var r = "";
-            for(var i=0;i<fields.length;i++){
-                r += fields[i]["name"] + ":";
-                var len ,typelen = this.ctype_len[platform][fields[i]["type"]];
-                if(typelen == null){
+            var fields = this._parseCStruct(code, platform);
+            if(fields == null){
+                try{
+                    fields = peg.parse(code);
+                }catch{
                     return null;
                 }
-                if(fields[i]["len"] != null){
-                    len = typelen * fields[i]["len"];
-                }else{
-                    len = typelen;
-                }
-                r += len + ","
             }
-            return r.slice(0,-1);
+            return this._fieldsToSpec(fields, platform);
         };
 
         ProtocolJS.fromPyConstruct = function(code) {
@@ -134,6 +124,8 @@
             this.bits_per_line=32 ;
             this.do_print_top_tens=true;
             this.do_print_top_units=true;
+            this.do_print_top_hundreds=false;
+            this.min_label_bits=2;
             this.field_list=[];
         }
 
@@ -170,12 +162,20 @@
                         if(["0", "n", "no", "none", "false"].indexOf(v.toLowerCase()) !== -1){
                             this.do_print_top_tens = false;
                             this.do_print_top_units = false;
+                            this.do_print_top_hundreds = false;
                         }else if(["1", "y", "yes", "none", "true"].indexOf(v.toLowerCase()) !== -1){
                             this.do_print_top_tens = true;
                             this.do_print_top_units = true;
+                            this.do_print_top_hundreds = false;
                         }else{
                             throw "FATAL: Invalid value for 'numbers' option (" + v + ")";
                         }
+                    }else if(k.toLowerCase() === "labelmin"){
+                        var minLabel = parseInt(v);
+                        if((minLabel !== minLabel) || minLabel < 1){
+                            throw "FATAL: Invalid value for 'labelmin' option (" + v + ")";
+                        }
+                        this.min_label_bits = minLabel;
                     }else if(["oddchar", "evenchar", "startchar", "endchar", "sepchar"].indexOf(k.toLowerCase()) !== -1){
                         if(v.length !== 1){
                             throw "FATAL: Invalid value for '" + k +"' option (" + v + ")";
@@ -217,13 +217,9 @@
                 var field_text = cur_field["text"];
                 var field_len = cur_field["len"];
                 var field_mf = cur_field["MF"];
+                var field_multi = cur_field["multiLine"];
 
-                if(field_text.length > field_len*2 - 1){
-                    field_text = field_text.slice(0,field_len*2-1);
-                    if(field_text.length > 1){
-                        field_text = field_text.slice(0,-1) + ".";
-                    }
-                }
+                field_text = this._fitText(field_text, field_len*2 - 1);
 
                 if(this.bits_per_line - bits_in_line >= field_len){
                     if(bits_in_line == 0){
@@ -267,38 +263,49 @@
                         cur_line += this._get_separator();//diff
                     }
                 }else{
-                    if(bits_in_line === 0){
-                        if(field_len % this.bits_per_line === 0){
-                            var lines_to_print = parseInt((field_len/this.bits_per_line)*2-1);
-                            var central_line = parseInt(lines_to_print/2);
-                            for (var i=0;i < lines_to_print;i++){
-                                var start_line, end_line;
-                                if((i%2) === 1){
-                                    start_line = this.hdr_char_start;
-                                    end_line = this.hdr_char_end;
-                                }else{
-                                    start_line = this.hdr_char_sep;
-                                    end_line = this.hdr_char_sep;
-                                }
+                    if(bits_in_line === 0 && field_multi === true){
+                        var lines_to_print = parseInt((field_len/this.bits_per_line)*2-1);
+                        var central_line = parseInt(lines_to_print/2);
+                        for (var i=0;i < lines_to_print;i++){
+                            var start_line, end_line;
+                            if((i%2) === 1){
+                                start_line = this.hdr_char_start;
+                                end_line = this.hdr_char_end;
+                            }else{
+                                start_line = this.hdr_char_sep;
+                                end_line = this.hdr_char_sep;
+                            }
 
-                                if(i === central_line){
-                                    lines.push(start_line + this._center(field_text, this.bits_per_line*2-1) + end_line);
-                                }else{
-                                    lines.push(start_line + " ".repeat(this.bits_per_line*2-1) + end_line);
-                                }
+                            if(i === central_line){
+                                lines.push(start_line + this._center(field_text, this.bits_per_line*2-1) + end_line);
+                            }else{
+                                lines.push(start_line + " ".repeat(this.bits_per_line*2-1) + end_line);
+                            }
 
-                                if(i === (lines_to_print-1)){
-                                    lines.push(this._get_horizontal());
-                                }
+                            if(i === (lines_to_print-1)){
+                                lines.push(this._get_horizontal());
                             }
                         }
-                    }else{
-                        throw "interesting";
                     }
                 }
             }
             result = lines.join("\n");
             return result;
+        };
+        ProtocolJS._fitText = function(instr, tolen){
+            if(tolen <= 0){
+                return "";
+            }
+            if(instr.length <= tolen){
+                return instr;
+            }
+            if(tolen == 1){
+                return instr.slice(0,1);
+            }
+            if(tolen == 2){
+                return instr.slice(0,1) + ".";
+            }
+            return instr.slice(0, tolen - 1) + ".";
         };
         ProtocolJS._center = function(instr,tolen){
             if(instr.length>= tolen){
@@ -311,22 +318,41 @@
         };
 
         ProtocolJS._get_top_numbers = function(){
-            var lines = ["",""];
+            var lines = [];
+            var showHundreds = this.do_print_top_hundreds || (this.do_print_top_tens && this.bits_per_line >= 100);
             if(this.do_print_top_tens === true){
-                for(var i = 0; i < this.bits_per_line; i++){
-                    if(i.toString().slice(-1)=="0"){
-                        lines[0] += " " + i.toString().slice(0,1);
-                    }else{
-                        lines[0] += "  ";
-                    }
+                lines.push("");
+                if(showHundreds){
+                    lines.push("");
                 }
             }
             if(this.do_print_top_units === true){
-                for(var i = 0; i < this.bits_per_line; i++){
-                    lines[1] += " " + i.toString().slice(-1);
-                }
-                return lines.join("\n");
+                lines.push("");
             }
+            if(lines.length === 0){
+                return "";
+            }
+            for(var i = 0; i < this.bits_per_line; i++){
+                var digits = i.toString();
+                var units = digits.slice(-1);
+                var tens = digits.length >= 2 ? digits.slice(-2, -1) : " ";
+                var hundreds = digits.length >= 3 ? digits.slice(-3, -2) : " ";
+                var offset = 0;
+                if(this.do_print_top_tens === true){
+                    if(showHundreds){
+                        lines[0] += " " + hundreds;
+                        lines[1] += " " + tens;
+                        offset = 2;
+                    }else{
+                        lines[0] += " " + (units === "0" ? tens : " ");
+                        offset = 1;
+                    }
+                }
+                if(this.do_print_top_units === true){
+                    lines[offset] += " " + units;
+                }
+            }
+            return lines.join("\n");
         };
         
         ProtocolJS._get_horizontal = function(width){
@@ -348,49 +374,348 @@
         }
 
         ProtocolJS._process_field_list = function(){
-            var new_field = [];
             var bits_in_line = 0;
             var i = 0;
-            var cur_field, available_in_line;
             var new_fields = [];
             while(i<this.field_list.length){
-                cur_field = this.field_list[i];
-                cur_field["MF"] = false;
-                available_in_line = this.bits_per_line - bits_in_line;
-                if((typeof(cur_field["len"]) != "number") || (cur_field["len"] !== cur_field["len"])){
+                var cur_field = this.field_list[i];
+                var remaining = cur_field["len"];
+                var label = cur_field["text"];
+                if((typeof(cur_field["len"]) != "number") || (cur_field["len"] !== cur_field["len"]) || remaining <= 0){
                     throw "FATAL: Wrong field list";
                 }
-                // enough bits left
-                if(available_in_line >= cur_field["len"]){
-                    new_fields.push(cur_field);
-                    bits_in_line += cur_field["len"];
+                if(bits_in_line === 0 && (remaining % this.bits_per_line) === 0 && remaining > this.bits_per_line){
+                    new_fields.push({"text": label, "len": remaining, "MF": false, "multiLine": true});
                     i++;
-                    if(bits_in_line == this.bits_per_line){
+                    continue;
+                }
+                while(remaining > 0){
+                    var available_in_line = this.bits_per_line - bits_in_line;
+                    var take = Math.min(remaining, available_in_line);
+                    var segmentText = "";
+                    if(label !== ""){
+                        if(take >= this.min_label_bits || (remaining === take && bits_in_line === 0)){
+                            segmentText = label;
+                            label = "";
+                        }
+                    }
+                    new_fields.push({"text" : segmentText, "len" : take, "MF" : remaining > take, "multiLine": false});
+                    bits_in_line += take;
+                    remaining -= take;
+                    if(bits_in_line === this.bits_per_line){
                         bits_in_line = 0;
                     }
-                }else{// not enough bits 
-                    if(bits_in_line === 0 && ((cur_field["len"]%this.bits_per_line) == 0)){
-                        new_fields.push(cur_field);
-                        i++;
-                        bits_in_line = 0;
+                }
+                i++;
+            }
+            return new_fields;
+        };
+
+        ProtocolJS.getFields = function(){
+            var fields = [];
+            var bitOffset = 0;
+            for(var i=0;i<this.field_list.length;i++){
+                var field = this.field_list[i];
+                fields.push({
+                    "name": field["text"],
+                    "bits": field["len"],
+                    "bitOffset": bitOffset,
+                    "byteOffset": bitOffset / 8
+                });
+                bitOffset += field["len"];
+            }
+            return fields;
+        };
+
+        ProtocolJS._fieldsToSpec = function(fields, platform){
+            var r = "";
+            for(var i=0;i<fields.length;i++){
+                r += fields[i]["name"] + ":";
+                var len ,typelen;
+                if(fields[i]["bitlen"] != null){
+                    len = fields[i]["bitlen"];
+                }else{
+                    typelen = this.ctype_len[platform][fields[i]["type"]];
+                    if(typelen == null){
+                        return null;
+                    }
+                    if(fields[i]["len"] != null){
+                        len = typelen * fields[i]["len"];
                     }else{
-                        if(available_in_line >= cur_field["len"] - available_in_line){
-                            new_fields.push({"text" : cur_field["text"], "len" : available_in_line, "MF" : true}) ;
-                            cur_field["text"] = "";
-                            cur_field["len"] = cur_field["len"] - available_in_line;
-                            cur_field["MF"] = false;
-                        }else{
-                            new_fields.push({"text" : "", "len": available_in_line, "MF" : true});
-                            cur_field["len"] = cur_field["len"] - available_in_line;
-                            cur_field["MF"] = false;
-                        }
-                        bits_in_line = 0;
-                        continue;
+                        len = typelen;
+                    }
+                }
+                r += len + ","
+            }
+            return r.slice(0,-1);
+        };
+
+        ProtocolJS._parseCStruct = function(code, platform){
+            if(code == null){
+                return null;
+            }
+            var cleaned = this._stripCComments(code);
+            cleaned = this._stripPreprocessor(cleaned);
+            var body = this._extractStructBody(cleaned);
+            if(body == null){
+                body = cleaned;
+            }
+            var statements = this._splitCStatements(body);
+            var fields = [];
+            for(var i=0;i<statements.length;i++){
+                var stmt = statements[i].trim();
+                if(stmt === ""){
+                    continue;
+                }
+                var decls = this._parseCDeclaration(stmt, platform);
+                if(decls == null){
+                    return null;
+                }
+                for(var j=0;j<decls.length;j++){
+                    fields.push(decls[j]);
+                }
+            }
+            if(fields.length === 0){
+                return null;
+            }
+            return fields;
+        };
+
+        ProtocolJS._stripCComments = function(code){
+            return code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/.*$/gm, " ");
+        };
+
+        ProtocolJS._stripPreprocessor = function(code){
+            return code.replace(/^\s*#.*$/gm, " ");
+        };
+
+        ProtocolJS._extractStructBody = function(code){
+            var start = code.indexOf("{");
+            if(start === -1){
+                return null;
+            }
+            var depth = 0;
+            for(var i=start;i<code.length;i++){
+                if(code[i] === "{"){
+                    depth++;
+                }else if(code[i] === "}"){
+                    depth--;
+                    if(depth === 0){
+                        return code.slice(start + 1, i);
                     }
                 }
             }
-            return new_fields;
-        }
+            return null;
+        };
+
+        ProtocolJS._splitCStatements = function(code){
+            var parts = [];
+            var cur = "";
+            var depth = 0;
+            for(var i=0;i<code.length;i++){
+                var ch = code[i];
+                if(ch === "["){
+                    depth++;
+                }else if(ch === "]" && depth > 0){
+                    depth--;
+                }
+                if(ch === ";" && depth === 0){
+                    parts.push(cur);
+                    cur = "";
+                }else{
+                    cur += ch;
+                }
+            }
+            if(cur.trim() !== ""){
+                parts.push(cur);
+            }
+            return parts;
+        };
+
+        ProtocolJS._parseCDeclaration = function(stmt, platform){
+            var normalized = stmt.replace(/([*\\[\\]:,()])/g, " $1 ").replace(/\s+/g, " ").trim();
+            if(normalized === ""){
+                return [];
+            }
+            var parts = this._splitByComma(normalized);
+            if(parts.length === 0){
+                return null;
+            }
+            var first = parts[0].trim();
+            var typeInfo = this._splitTypeFromDeclarator(first);
+            if(typeInfo == null){
+                return null;
+            }
+            var baseType = typeInfo["type"];
+            var declarators = [typeInfo["declarator"]].concat(parts.slice(1));
+            var fields = [];
+            for(var i=0;i<declarators.length;i++){
+                var decl = declarators[i].trim();
+                if(decl === ""){
+                    continue;
+                }
+                var parsed = this._parseDeclarator(decl, baseType, platform);
+                if(parsed == null){
+                    return null;
+                }
+                fields.push(parsed);
+            }
+            return fields;
+        };
+
+        ProtocolJS._splitByComma = function(text){
+            var parts = [];
+            var cur = "";
+            var depth = 0;
+            for(var i=0;i<text.length;i++){
+                var ch = text[i];
+                if(ch === "["){
+                    depth++;
+                }else if(ch === "]" && depth > 0){
+                    depth--;
+                }
+                if(ch === "," && depth === 0){
+                    parts.push(cur);
+                    cur = "";
+                }else{
+                    cur += ch;
+                }
+            }
+            if(cur.trim() !== ""){
+                parts.push(cur);
+            }
+            return parts;
+        };
+
+        ProtocolJS._splitTypeFromDeclarator = function(text){
+            var tokens = text.split(" ");
+            var typeTokens = [];
+            var i = 0;
+            while(i < tokens.length){
+                var tok = tokens[i];
+                if(tok === "struct" && i + 1 < tokens.length){
+                    typeTokens.push(tok);
+                    typeTokens.push(tokens[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if(this._isTypeToken(tok)){
+                    typeTokens.push(tok);
+                    i++;
+                    continue;
+                }
+                break;
+            }
+            if(typeTokens.length === 0){
+                return null;
+            }
+            var decl = tokens.slice(i).join(" ").trim();
+            if(decl === ""){
+                return null;
+            }
+            return {"type": this._normalizeCType(typeTokens), "declarator": decl};
+        };
+
+        ProtocolJS._isTypeToken = function(tok){
+            return ["unsigned","signed","long","short","int","char","const","volatile","static","register","struct","enum","union"].indexOf(tok) !== -1;
+        };
+
+        ProtocolJS._normalizeCType = function(tokens){
+            var filtered = [];
+            for(var i=0;i<tokens.length;i++){
+                var t = tokens[i];
+                if(["unsigned","signed","const","volatile","static","register"].indexOf(t) !== -1){
+                    continue;
+                }
+                filtered.push(t);
+            }
+            if(filtered[0] === "struct" && filtered.length >= 2){
+                return filtered.slice(0,2).join(" ");
+            }
+            return filtered.join(" ");
+        };
+
+        ProtocolJS._parseDeclarator = function(decl, baseType, platform){
+            var tokens = decl.split(" ");
+            var ptr = false;
+            var name = null;
+            var arrayLens = [];
+            var bitlen = null;
+            for(var i=0;i<tokens.length;i++){
+                var tok = tokens[i];
+                if(tok === "*"){
+                    ptr = true;
+                    continue;
+                }
+                if(tok === "["){
+                    var lenTokens = [];
+                    i++;
+                    while(i < tokens.length && tokens[i] !== "]"){
+                        lenTokens.push(tokens[i]);
+                        i++;
+                    }
+                    var rawLen = lenTokens.join(" ").trim();
+                    if(rawLen === ""){
+                        return null;
+                    }
+                    var lenVal = this._safeEvalInt(rawLen);
+                    if(lenVal == null){
+                        return null;
+                    }
+                    arrayLens.push(lenVal);
+                    continue;
+                }
+                if(tok === ":"){
+                    var bitTokens = [];
+                    i++;
+                    while(i < tokens.length && tokens[i] !== "]" && tokens[i] !== ","){
+                        bitTokens.push(tokens[i]);
+                        i++;
+                    }
+                    var rawBits = bitTokens.join(" ").trim();
+                    var bitVal = this._safeEvalInt(rawBits);
+                    if(bitVal == null){
+                        return null;
+                    }
+                    bitlen = bitVal;
+                    break;
+                }
+                if(name == null && /^[A-Za-z_][A-Za-z0-9_]*$/.test(tok)){
+                    name = tok;
+                }
+            }
+            if(name == null){
+                return null;
+            }
+            var len = null;
+            if(arrayLens.length > 0){
+                len = 1;
+                for(var j=0;j<arrayLens.length;j++){
+                    len *= arrayLens[j];
+                }
+            }
+            var fieldType = ptr ? "*" : baseType;
+            return {"type": fieldType, "name": name, "len": len, "bitlen": bitlen};
+        };
+
+        ProtocolJS._safeEvalInt = function(expr){
+            if(expr == null){
+                return null;
+            }
+            var clean = expr.replace(/\s+/g, "");
+            if(!/^[0-9a-fA-FxX+\-*/%<>&|^()]+$/.test(clean)){
+                return null;
+            }
+            try{
+                var val = Function("return (" + clean + ");")();
+                if((typeof(val) !== "number") || (val !== val)){
+                    return null;
+                }
+                return parseInt(val, 10);
+            }catch{
+                return null;
+            }
+        };
         
         return ProtocolJS;
     }

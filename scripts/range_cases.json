@@ -1,0 +1,13 @@
+{
+  "bytes": [60, 165, 127, 16, 153, 2, 225, 85],
+  "cases": [
+    {"bitOffset": 0, "bits": 8},
+    {"bitOffset": 4, "bits": 5},
+    {"bitOffset": 7, "bits": 9},
+    {"bitOffset": 12, "bits": 4},
+    {"bitOffset": 16, "bits": 16},
+    {"bitOffset": 19, "bits": 13},
+    {"bitOffset": 32, "bits": 24},
+    {"bitOffset": 3, "bits": 20}
+  ]
+}
