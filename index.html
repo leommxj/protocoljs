@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>ProtocolJS</title>
+		<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="stylesheet" crossorigin href="./assets/index-SHqggpAn.css">
+	</head>
+	<body>
+		<div class="app">
+			<header>
+				<div>
+					<h1 class="title">ProtocolJS</h1>
+					<p class="subtitle">ASCII header generator + interactive protocol field parser</p>
+				</div>
+				<div class="header-controls">
+				</div>
+			</header>
+			<main class="grid">
+				<section class="panel input">
+					<h2>Source Input</h2>
+					<label>
+						Well-known protocol
+						<select id="wellKnownSelect" onChange="select_well_known()"></select>
+					</label>
+					<div id="inputEdit" class="editor"></div>
+					<div class="row">
+						<label>
+							Language / Platform
+							<select id="langSelect">
+								<option value="proto_desc">Protocol Description</option>
+							</select>
+						</label>
+						<label class="toggle">
+							<input id="autoRun" type="checkbox" checked>
+							Auto Parse
+						</label>
+						<button id="parseBtn">Parse</button>
+						<button id="clearBtn" class="secondary">Clear</button>
+					</div>
+					<div class="row">
+						<label>
+							Bits/Line
+							<input id="bitsInput" type="number" min="8" max="256" step="1" value="32">
+						</label>
+						<label>
+							Top Numbers
+							<select id="numbersSelect">
+								<option value="y">On</option>
+								<option value="n">Off</option>
+							</select>
+						</label>
+						<label>
+							Label Min Bits
+							<input id="labelMinInput" type="number" min="1" max="16" step="1" value="2">
+						</label>
+					</div>
+					<div class="note">Tip: Use options in the description (e.g., <code>?bits=16,numbers=y</code>) or control them here.</div>
+					<h2>Resolved Protocol Spec <span>Generated from input</span></h2>
+					<div id="protocolEdit" class="editor"></div>
+				</section>
+				<section class="panel output">
+					<h2>ASCII Output</h2>
+					<div id="resultEdit" class="editor"></div>
+				</section>
+				<section class="panel inspector">
+					<h2>Field Inspector</h2>
+					<div class="row">
+						<label>
+							Endian
+							<select id="endianSelect">
+								<option value="big">Big</option>
+								<option value="little">Little</option>
+							</select>
+						</label>
+						<label>
+							Range Style
+							<select id="rangeStyleSelect">
+								<option value="python">Python</option>
+								<option value="c">C</option>
+							</select>
+						</label>
+					</div>
+					<table id="fieldTable">
+						<thead>
+							<tr>
+								<th>Name</th>
+								<th>Bits</th>
+								<th>Bit Offset</th>
+								<th>Byte Offset</th>
+								<th>Range</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+					<div class="note" id="parseStatus">Ready.</div>
+				</section>
+			</main>
+		</div>
+		<script src="./protocol.js"></script>
+		<script src="./parser.js"></script>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.4.11/ace.min.js" type="text/javascript" charset="utf-8"></script>
+		<script src="./range.js"></script>
+		<script src="./app.js"></script>
+	</body>
+</html>
