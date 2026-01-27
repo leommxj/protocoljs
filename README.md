@@ -1,41 +1,65 @@
-# protocolJS
+# ProtocolJS
 
-javascript verison of luismartingarcia's Protcol - An ASCII Header Generator for Network Protocols with convenient GUI page
+A JavaScript implementation of [luismartingarcia's Protocol](https://github.com/luismartingarcia/protocol) - an ASCII header generator for network protocols with a convenient GUI.
 
-luismartingarcia's Protcol repo: [protocol](https://github.com/luismartingarcia/protocol)
+**[Live Demo](https://www.leommxj.com/protocoljs/)**
 
-## usage
+## Features
 
-### library
+- Parse protocol descriptions and generate ASCII art diagrams
+- Convert C struct definitions to protocol descriptions
+- Field inspector with bit/byte offset calculations
+- Range expression generation (Python & C)
+- Support for big-endian and little-endian
+- 40+ built-in protocol templates (TCP, UDP, IP, ICMP, Ethernet, etc.)
 
-#### protcol description to ascii Header
+## Usage
 
-```
+### As a Library
+
+```html
 <script src="./parser.js"></script>
 <script src="./protocol.js"></script>
 <script>
-	protocoljs.parser("Type:8,Code:8,Checksum:16,Identifier:16,Sequence Number:16,Data:64");
-	var result = protocoljs.toString();
-	console.log(result);
+  protocoljs.parser("Type:8,Code:8,Checksum:16,Identifier:16,Sequence Number:16,Data:64");
+  console.log(protocoljs.toString());
 </script>
 ```
 
-#### from c string 
+### From C Struct
 
-**WIP** 
-
-```
-> struct_str = "struct SIMPLE\
-{\
-    int a;\
-    char b;\
-    char c[20];\
-};"
-< "struct SIMPLE{    int a;    char b;    char c[20];};"
-> protocoljs.fromCStruct(struct_str, "ILP32")
-< "a:32,b:8,c:160"
+```javascript
+var struct_str = "struct SIMPLE { int a; char b; char c[20]; };";
+protocoljs.fromCStruct(struct_str, "ILP32");
+// Returns: "a:32,b:8,c:160"
 ```
 
+Supported data models: ILP32, LP64, LLP64
 
-### gui tool
-[online version](https://www.leommxj.com/protocoljs/)
+
+### GUI Tool
+
+[Online version](https://www.leommxj.com/protocoljs/)
+
+## Protocol Specification Format
+
+```
+FieldName:bits,FieldName:bits,...?option=value
+```
+
+**Options:**
+- `bits` - Bits per line (default: 32)
+- `numbers` - Show top rulers (y/n)
+- `labelmin` - Minimum bits to show label
+
+## Development
+
+```bash
+npm run dev      # Start dev server
+npm run build    # Build for production
+npm run deploy   # Deploy to GitHub Pages
+```
+
+## License
+
+See [LICENSE](LICENSE) file.
