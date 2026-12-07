@@ -1,72 +1,101 @@
-(function(root){
-	function formatRangeExpression(bitOffset, bits, endian, style){
-		var byteStart = Math.floor(bitOffset / 8);
-		var bitEnd = bitOffset + bits;
-		var byteEnd = Math.ceil(bitEnd / 8);
-		var slice = "x[" + byteStart + ":" + byteEnd + "]";
-		var byteLen = byteEnd - byteStart;
-		var startBitInSlice = bitOffset - (byteStart * 8);
-		if(bits % 8 === 0 && startBitInSlice === 0){
-			if(style === "python"){
-				return slice;
-			}
-			return formatAlignedC(byteStart, byteLen, endian);
-		}
-		var shift = computeShift(startBitInSlice, bits, byteLen, endian);
-		var mask = maskHex(bits);
-		if(style === "python"){
-			return "((int.from_bytes(" + slice + ", \"" + endian + "\") >> " + shift + ") & " + mask + ")";
-		}
-		return "((" + formatReadC(byteStart, byteLen, endian) + " >> " + shift + ") & " + mask + ")";
-	}
+function validate(bitOffset, bits, endian, bitOrder) {
+    if (!Number.isSafeInteger(bitOffset) || bitOffset < 0 || !Number.isSafeInteger(bitOffset + bits)) throw new Error('Bit offset must be a nonnegative safe integer');
+    if (!Number.isSafeInteger(bits) || bits < 1) throw new Error('Field width must be a positive safe integer');
+    if (!['big', 'little'].includes(endian)) throw new Error(`Unknown byte order '${endian}'`);
+    if (!['msb0', 'lsb0'].includes(bitOrder)) throw new Error(`Unknown bit order '${bitOrder}'`);
+}
 
-	function formatAlignedC(byteStart, byteLen, endian){
-		if(byteLen === 1){
-			return "x[" + byteStart + "]";
-		}
-		return formatReadC(byteStart, byteLen, endian);
-	}
+function portions(bitOffset, bits, endian, bitOrder) {
+    const result = [];
+    let remaining = bits;
+    let consumed = 0;
+    while (remaining > 0) {
+        const start = bitOffset % 8;
+        const width = Math.min(8 - start, remaining);
+        result.push({ byte: Math.floor(bitOffset / 8), width,
+            sourceShift: bitOrder === 'msb0' ? 8 - start - width : start,
+            targetShift: endian === 'big' ? remaining - width : consumed });
+        remaining -= width;
+        consumed += width;
+        bitOffset += width;
+    }
+    return result;
+}
 
-	function formatReadC(byteStart, byteLen, endian){
-		return buildBitConcat(byteStart, byteLen, endian);
-	}
+function checkData(data, bitOffset, bits) {
+    if (!(data instanceof Uint8Array)) throw new Error('Data must be a Uint8Array');
+    if (Math.ceil((bitOffset + bits) / 8) > data.length) throw new Error(`Field requires ${Math.ceil((bitOffset + bits) / 8)} bytes; data contains ${data.length}`);
+}
 
-	function computeShift(startBitInSlice, bits, byteLen, endian){
-		if(endian === "little"){
-			return startBitInSlice;
-		}
-		return (byteLen * 8) - (startBitInSlice + bits);
-	}
+export function readBits(data, bitOffset, bits, { endian = 'big', bitOrder = 'msb0', signed = false } = {}) {
+    validate(bitOffset, bits, endian, bitOrder);
+    checkData(data, bitOffset, bits);
+    const value = portions(bitOffset, bits, endian, bitOrder).reduce((value, piece) => value |
+        (BigInt((data[piece.byte] >> piece.sourceShift) & ((1 << piece.width) - 1)) << BigInt(piece.targetShift)), 0n);
+    return signed && value >= (1n << BigInt(bits - 1)) ? value - (1n << BigInt(bits)) : value;
+}
 
-	function maskHex(bits){
-		if(bits <= 0){
-			return "0x0";
-		}
-		var mask = (1n << BigInt(bits)) - 1n;
-		return "0x" + mask.toString(16);
-	}
+export function formatRangeExpression(bitOffset, bits, style = 'python', { endian = 'big', bitOrder = 'msb0', signed = false } = {}) {
+    validate(bitOffset, bits, endian, bitOrder);
+    if (!['python', 'c'].includes(style)) throw new Error(`Unknown expression style '${style}'`);
+    if (style === 'c' && bits > 64) return null;
+    if (style === 'python' && bitOffset % 8 === 0 && bits % 8 === 0) {
+        return `int.from_bytes(x[${bitOffset / 8}:${(bitOffset + bits) / 8}], "${endian}"${signed ? ', signed=True' : ''})`;
+    }
+    const terms = portions(bitOffset, bits, endian, bitOrder).map(({ byte, width, sourceShift, targetShift }) => {
+        let value = style === 'c' ? `((uint64_t)(uint8_t)x[${byte}])` : `x[${byte}]`;
+        if (sourceShift) value = `(${value} >> ${sourceShift})`;
+        if (width < 8) value = `(${value} & ${style === 'c' ? 'UINT64_C(' + ((1 << width) - 1) + ')' : (1 << width) - 1})`;
+        if (targetShift) value = `(${value} << ${targetShift})`;
+        return value;
+    });
+    const value = terms.length === 1 ? terms[0] : `(${terms.join(' | ')})`;
+    if (!signed) return value;
+    const signBit = 1n << BigInt(bits - 1);
+    if (style === 'python') return `((${value} ^ ${signBit}) - ${signBit})`;
+    const negative = bits === 64 ? 'INT64_MIN' : `-INT64_C(${signBit})`;
+    return `((int64_t)(${value} & UINT64_C(${signBit - 1n})) + ((${value} & UINT64_C(${signBit})) ? ${negative} : INT64_C(0)))`;
+}
 
-	function buildBitConcat(byteStart, byteLen, endian){
-		var parts = [];
-		for(var i=0;i<byteLen;i++){
-			var idx = byteStart + i;
-			var shift = endian === "little" ? (8 * i) : (8 * (byteLen - 1 - i));
-			var piece = "(x[" + idx + "] << " + shift + ")";
-			parts.push(piece);
-		}
-		return "(" + parts.join(" | ") + ")";
-	}
+function mapField(field, scalar) {
+    let offset = field.bitOffset;
+    function dimension(level) {
+        if (level < field.dimensions.length) return Array.from({ length: field.dimensions[level] }, () => dimension(level + 1));
+        const value = scalar(offset, field.elementBits);
+        offset += field.elementBits;
+        return value;
+    }
+    return dimension(0);
+}
 
-	var api = {
-		formatRangeExpression: formatRangeExpression,
-		computeShift: computeShift,
-		maskHex: maskHex,
-		buildBitConcat: buildBitConcat
-	};
+export function readField(data, field, options = {}) {
+    const settings = { ...options, signed: field.signed };
+    validate(field.bitOffset, field.bits, settings.endian ?? 'big', settings.bitOrder ?? 'msb0');
+    checkData(data, field.bitOffset, field.bits);
+    return mapField(field, (offset, bits) => readBits(data, offset, bits, settings));
+}
 
-	if(typeof module !== "undefined" && module.exports){
-		module.exports = api;
-	} else {
-		root.RangeFormatter = api;
-	}
-})(this);
+export function formatFieldExpression(field, style = 'python', options = {}) {
+    const settings = { ...options, signed: field.signed };
+    validate(field.bitOffset, field.bits, settings.endian ?? 'big', settings.bitOrder ?? 'msb0');
+    if (!['python', 'c'].includes(style)) throw new Error(`Unknown expression style '${style}'`);
+    if (style === 'c' && field.elementBits > 64) return null;
+    const expression = mapField(field, (offset, bits) => formatRangeExpression(offset, bits, style, settings));
+    const format = value => Array.isArray(value)
+        ? `${style === 'python' ? '[' : '{'}${value.map(format).join(', ')}${style === 'python' ? ']' : '}'}`
+        : value;
+    return format(expression);
+}
+
+export function parseHex(text) {
+    if (typeof text !== 'string') throw new Error('Hex data must be text');
+    const trimmed = text.trim();
+    if (!trimmed) return new Uint8Array();
+    const bytes = [];
+    for (const token of trimmed.split(/\s+/)) {
+        const value = token.replace(/^0x/i, '');
+        if (!/^[\da-fA-F]+$/.test(value) || value.length % 2) throw new Error(`Invalid hex token '${token}': expected complete byte pairs`);
+        for (let index = 0; index < value.length; index += 2) bytes.push(parseInt(value.slice(index, index + 2), 16));
+    }
+    return Uint8Array.from(bytes);
+}

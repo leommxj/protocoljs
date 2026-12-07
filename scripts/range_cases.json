@@ -1,5 +1,5 @@
 {
-  "bytes": [60, 165, 127, 16, 153, 2, 225, 85],
+  "bytes": [255, 165, 127, 16, 153, 2, 225, 85, 60, 128, 0, 171, 205, 239, 1, 254, 17, 34, 51, 68, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128],
   "cases": [
     {"bitOffset": 0, "bits": 8},
     {"bitOffset": 4, "bits": 5},
@@ -8,6 +8,23 @@
     {"bitOffset": 16, "bits": 16},
     {"bitOffset": 19, "bits": 13},
     {"bitOffset": 32, "bits": 24},
-    {"bitOffset": 3, "bits": 20}
+    {"bitOffset": 3, "bits": 20},
+    {"bitOffset": 0, "bits": 32},
+    {"bitOffset": 0, "bits": 64},
+    {"bitOffset": 3, "bits": 64},
+    {"bitOffset": 7, "bits": 57},
+    {"bitOffset": 0, "bits": 128},
+    {"bitOffset": 7, "bits": 65},
+    {"bitOffset": 0, "bits": 1, "signed": true},
+    {"bitOffset": 0, "bits": 32, "signed": true},
+    {"bitOffset": 0, "bits": 64, "signed": true},
+    {"bitOffset": 3, "bits": 64, "signed": true},
+    {"bitOffset": 160, "bits": 64, "signed": true},
+    {"bitOffset": 224, "bits": 64, "signed": true},
+    {"bitOffset": 0, "bits": 128, "signed": true},
+    {"bitOffset": 3, "bits": 30, "elementBits": 5, "dimensions": [2, 3], "signed": true},
+    {"bitOffset": 72, "bits": 48, "elementBits": 8, "dimensions": [2, 3], "signed": true},
+    {"bitOffset": 0, "bits": 128, "elementBits": 64, "dimensions": [2], "signed": true},
+    {"bitOffset": 7, "bits": 130, "elementBits": 65, "dimensions": [2]}
   ]
 }

@@ -1,106 +1,116 @@
-<!DOCTYPE html>
-<html>
-	<head>
-		<title>ProtocolJS</title>
-		<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-		<link rel="stylesheet" href="./styles.css">
-		<meta name="viewport" content="width=device-width, initial-scale=1">
-	</head>
-	<body>
-		<div class="app">
-			<header>
-				<div>
-					<h1 class="title">ProtocolJS</h1>
-					<p class="subtitle">ASCII header generator + interactive protocol field parser</p>
-				</div>
-				<div class="header-controls">
-				</div>
-			</header>
-			<main class="grid">
-				<section class="panel input">
-					<h2>Source Input</h2>
-					<label>
-						Well-known protocol
-						<select id="wellKnownSelect" onChange="select_well_known()"></select>
-					</label>
-					<div id="inputEdit" class="editor"></div>
-					<div class="row">
-						<label>
-							Language / Platform
-							<select id="langSelect">
-								<option value="proto_desc">Protocol Description</option>
-							</select>
-						</label>
-						<label class="toggle">
-							<input id="autoRun" type="checkbox" checked>
-							Auto Parse
-						</label>
-						<button id="parseBtn">Parse</button>
-						<button id="clearBtn" class="secondary">Clear</button>
-					</div>
-					<div class="row">
-						<label>
-							Bits/Line
-							<input id="bitsInput" type="number" min="8" max="256" step="1" value="32">
-						</label>
-						<label>
-							Top Numbers
-							<select id="numbersSelect">
-								<option value="y">On</option>
-								<option value="n">Off</option>
-							</select>
-						</label>
-						<label>
-							Label Min Bits
-							<input id="labelMinInput" type="number" min="1" max="16" step="1" value="2">
-						</label>
-					</div>
-					<div class="note">Tip: Use options in the description (e.g., <code>?bits=16,numbers=y</code>) or control them here.</div>
-					<h2>Resolved Protocol Spec <span>Generated from input</span></h2>
-					<div id="protocolEdit" class="editor"></div>
-				</section>
-				<section class="panel output">
-					<h2>ASCII Output</h2>
-					<div id="resultEdit" class="editor"></div>
-				</section>
-				<section class="panel inspector">
-					<h2>Field Inspector</h2>
-					<div class="row">
-						<label>
-							Endian
-							<select id="endianSelect">
-								<option value="big">Big</option>
-								<option value="little">Little</option>
-							</select>
-						</label>
-						<label>
-							Range Style
-							<select id="rangeStyleSelect">
-								<option value="python">Python</option>
-								<option value="c">C</option>
-							</select>
-						</label>
-					</div>
-					<table id="fieldTable">
-						<thead>
-							<tr>
-								<th>Name</th>
-								<th>Bits</th>
-								<th>Bit Offset</th>
-								<th>Byte Offset</th>
-								<th>Range</th>
-							</tr>
-						</thead>
-						<tbody></tbody>
-					</table>
-					<div class="note" id="parseStatus">Ready.</div>
-				</section>
-			</main>
-		</div>
-		<script src="./protocol.js"></script>
-		<script src="./parser.js"></script>
-		<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.4.11/ace.min.js" type="text/javascript" charset="utf-8"></script>
-		<script src="./range.js"></script>
-		<script src="./app.js"></script>
-	</body>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build protocol diagrams and inspect packet fields in your browser.">
+  <title>ProtocolJS</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>ProtocolJS</h1>
+        <p>Describe a packet. See its layout. Inspect its bytes.</p>
+      </div>
+    </header>
+    <p id="actionStatus" class="status" role="status" aria-live="polite"></p>
+    <main>
+      <div class="workspace">
+        <section class="panel source-panel" aria-labelledby="sourceHeading">
+          <div class="section-heading">
+            <h2 id="sourceHeading">Source</h2>
+            <button id="clearSource" class="quiet" type="button">Clear</button>
+          </div>
+          <div class="controls">
+            <label>Format
+              <select id="sourceMode">
+                <option value="protocol">Protocol</option>
+                <option value="c">C</option>
+                <option value="cpp">C++</option>
+              </select>
+            </label>
+            <label class="grow">Template
+              <select id="templateSelect"><option value="">Choose a protocol…</option></select>
+            </label>
+            <label id="platformLabel" hidden>Platform
+              <select id="platformSelect"></select>
+            </label>
+            <label id="rootLabel" hidden>Root struct
+              <select id="rootSelect"></select>
+            </label>
+          </div>
+          <details id="platformOptions" hidden>
+            <summary>Type widths and plain char</summary>
+            <div class="controls platform-options">
+              <label>short (bits)<select id="shortBits"><option>16</option><option>32</option><option>64</option></select></label>
+              <label>int (bits)<select id="intBits"><option>16</option><option>32</option><option>64</option></select></label>
+              <label>long (bits)<select id="longBits"><option>32</option><option>64</option></select></label>
+              <label>Pointer (bits)<select id="pointerBits"><option>16</option><option>32</option><option>64</option></select></label>
+              <label>bool (bits)<select id="boolBits"><option>8</option><option>16</option><option>32</option><option>64</option></select></label>
+              <label>Plain char<select id="charSigned"><option value="false">Unsigned</option><option value="true">Signed</option></select></label>
+            </div>
+          </details>
+          <p id="layoutNote" class="note" hidden>Packed layout; ABI padding is not included. Bytes are 8 bits; long long is 64 bits.</p>
+          <label class="sr-only" for="sourceInput">Source</label>
+          <textarea id="sourceInput" class="source-editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="sourceHelp sourceKeys parseStatus"></textarea>
+          <p id="sourceHelp" class="note"></p>
+          <p id="sourceKeys" class="note">Tab: indent · Shift+Tab: leave editor · Ctrl/Cmd + Enter: parse now</p>
+          <div class="controls options">
+            <label>Bits per line <input id="lineBits" type="number" min="1" step="1" value="32"></label>
+            <label>Rulers <select id="showNumbers"><option value="true">On</option><option value="false">Off</option></select></label>
+            <label>Minimum label bits <input id="labelMin" type="number" min="1" step="1" value="2"></label>
+          </div>
+          <p id="parseStatus" class="status" role="status" aria-live="polite"></p>
+          <details>
+            <summary>Bit layout</summary>
+            <pre id="resolvedSpec" class="resolved" tabindex="0"></pre>
+          </details>
+        </section>
+        <section class="panel preview-panel" aria-labelledby="previewHeading">
+          <div class="section-heading">
+            <h2 id="previewHeading">ASCII preview</h2>
+            <button id="copyAscii" class="secondary" type="button" disabled>Copy</button>
+          </div>
+          <pre id="asciiPreview" class="preview" tabindex="0" aria-label="ASCII protocol diagram"></pre>
+          <div class="controls">
+            <button id="exportButton" type="button" disabled>Download .txt</button>
+          </div>
+        </section>
+      </div>
+      <section class="panel inspector" aria-labelledby="inspectorHeading">
+        <div class="section-heading">
+          <h2 id="inspectorHeading">Field inspector</h2>
+          <span class="note">Select a field to highlight its bytes</span>
+        </div>
+        <div class="controls">
+          <label>Byte order <select id="byteOrder"><option value="big">Big endian</option><option value="little">Little endian</option></select></label>
+          <label>Bit numbering <select id="bitOrder"><option value="msb0">MSB 0</option><option value="lsb0">LSB 0</option></select></label>
+          <label>Expression <select id="rangeStyle"><option value="python">Python</option><option value="c">C</option></select></label>
+        </div>
+        <label for="hexInput">Packet bytes (hex)</label>
+        <textarea id="hexInput" class="hex-input" rows="2" spellcheck="false" autocapitalize="off" placeholder="08 00 f7 ff 00 01 00 01" aria-describedby="hexStatus"></textarea>
+        <p id="hexStatus" class="status" role="status" aria-live="polite"></p>
+        <div id="packetBytes" class="packet-bytes" aria-label="Packet bytes"></div>
+        <p id="selectionStatus" class="note"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Protocol fields">
+          <table>
+            <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Bits</th><th scope="col">Offset (byte + bit)</th><th scope="col">Value</th></tr></thead>
+            <tbody id="fieldRows"></tbody>
+          </table>
+        </div>
+        <p id="fieldStatus" class="note"></p>
+        <div class="section-heading">
+          <h3 id="expressionTitle">Read expression</h3>
+          <button id="copyExpression" class="secondary" type="button" disabled>Copy expression</button>
+        </div>
+        <pre id="fieldExpression" class="expression" tabindex="0" aria-labelledby="expressionTitle"></pre>
+        <p id="expressionHelp" class="note"></p>
+      </section>
+    </main>
+    <footer>Runs in your browser. Your current draft is saved on this device.</footer>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
 </html>
